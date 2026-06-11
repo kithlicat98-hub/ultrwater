@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# ╔══════════════════════════════════════════════════════════╗
+# ║  UltraWater Client — macOS Launcher                    ║
+# ║  Auto-installs dependencies, then launches the game.   ║
+# ╚══════════════════════════════════════════════════════════╝
+set -euo pipefail
+
+APP_NAME="UltraWater Client"
+VERSION="2.0.0"
+REQUIREMENTS="customtkinter minecraft-launcher-lib>=8.0"
+MIN_PYTHON_MAJOR=3
+MIN_PYTHON_MINOR=9
+
+# ── Colors ──────────────────────────────────────────────────
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
+CYAN='\033[0;36m'; BOLD='\033[1m'; RESET='\033[0m'
+
+log()  { echo -e "${CYAN}[INFO]${RESET} $*"; }
+ok()   { echo -e "${GREEN}[OK]${RESET}   $*"; }
+warn() { echo -e "${YELLOW}[WARN]${RESET} $*"; }
+err()  { echo -e "${RED}[ERROR]${RESET} $*" >&2; }
+
+# ── Resolve app bundle path ─────────────────────────────────
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# If running from .app bundle, Resources dir is where the source lives
+if [[ -d "${SCRIPT_DIR}/../../Resources" ]]; then
+    APP_DIR="${SCRIPT_DIR}/../../Resources"
+else
+    APP_DIR="${SCRIPT_DIR}"
+fi
+
+cd "${APP_DIR}"
+
+# ── Banner ──────────────────────────────────────────────────
+echo ""
+echo -e "${CYAN}  ╔══════════════════════════════════════════════╗"
+echo -e "  ║          ${BOLD}${APP_NAME} v${VERSION}${RESET}${CYAN}                  ║"
+echo -e "  ║          Ultralight Minecraft Launcher              ║"
+echo -e "  ╚══════════════════════════════════════════════╝${RESET}"
+echo ""
+
+# ── Check Python ────────────────────────────────────────────
+find_python() {
+    local candidates=("python3" "python")
+    for cmd in "${candidates[@]}"; do
+        if command -v "$cmd" &>/dev/null; then
+            local ver
+            ver=$("$cmd" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null) || continue
+            local major minor
+            major=${ver%%.*}; minor=${ver#*.}; minor=${minor%%.*}
+            if (( major >= MIN_PYTHON_MAJOR && minor >= MIN_PYTHON_MINOR )); then
+                echo "$cmd"; return 0
+            fi
+        fi
+    done
+    return 1
+}
+
+PYTHON_CMD=$(find_python) || {
+    err "Python ${MIN_PYTHON_MAJOR}.${MIN_PYTHON_MINOR}+ is required but not found."
+    echo ""
+    echo "  Install it one of these ways:"
+    echo "    • Homebrew:  brew install python3"
+    echo "    • Official:  https://www.python.org/downloads/macos/"
+    echo ""
+    read -rp "  Press Enter to exit..."
+    exit 1
+}
+
+log "Found ${PYTHON_CMD} $(${PYTHON_CMD} --version 2>&1)"
+
+# ── Check / install pip ────────────────────────────────────
+if ! ${PYTHON_CMD} -m pip --version &>/dev/null; then
+    warn "pip not found — installing it..."
+    ${PYTHON_CMD} -m ensurepip --default-pip 2>/dev/null || {
+        err "Could not install pip. Please install pip manually."
+        exit 1
+    }
+fi
+
+# ── Install dependencies ────────────────────────────────────
+check_deps() {
+    ${PYTHON_CMD} -c "import customtkinter; import minecraft_launcher_lib" 2>/dev/null
+}
+
+if check_deps; then
+    ok "All dependencies already installed."
+else
+    log "Installing dependencies (this may take a moment)..."
+    ${PYTHON_CMD} -m pip install --upgrade --quiet ${REQUIREMENTS} 2>&1 | while IFS= read -r line; do
+        log "  $line"
+    done
+
+    if check_deps; then
+        ok "Dependencies installed successfully."
+    else
+        err "Failed to install dependencies. Try:"
+        err "  ${PYTHON_CMD} -m pip install ${REQUIREMENTS}"
+        exit 1
+    fi
+fi
+
+# ── Check for tkinter (GUI library) ─────────────────────────
+if ! ${PYTHON_CMD} -c "import tkinter" 2>/dev/null; then
+    err "tkinter is not available. The GUI requires tkinter."
+    echo ""
+    echo "  Fix it with: brew install python-tk"
+    echo "  Or install the official Python from python.org (includes tkinter)."
+    echo ""
+    read -rp "  Press Enter to exit..."
+    exit 1
+fi
+
+# ── Launch ──────────────────────────────────────────────────
+log "Launching ${APP_NAME}..."
+echo ""
+
+exec ${PYTHON_CMD} "${APP_DIR}/ultrawater_client.py" "$@"

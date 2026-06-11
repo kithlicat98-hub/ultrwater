@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=2.0.0
+Type=Application
+Name=UltraWater Client
+GenericName=Minecraft Launcher
+Comment=Ultralight Minecraft Launcher — fast, beautiful, minimal
+Exec=/opt/ultrawater/ultrawater.sh
+Icon=ultrawater
+Terminal=false
+Categories=Game;AdventureGame;
+Keywords=minecraft;launcher;game;
+StartupWMClass=ultrawater_client
